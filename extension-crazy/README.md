@@ -5,6 +5,11 @@ experiment with all kind of hardware hacks for the Gigatron.
 Hans61's help was invaluable to get this idea off the ground.
 Yet this is still very experimental. Work in progress.
 
+
+__Important update (2027): The CPLD programming has been changed to make this board more compatible with the normal Gigatron 128k. Please reprogram your cpld with the latest [main.jed](rtl/ise-main/main.jed)__
+
+
+
 ## 1. Idea
 
 The core of the board is a XC95144XL CPLD with a 100 pins package
@@ -68,61 +73,29 @@ Building such boards is discussed in directory [fab](./fab).
 
 This describes the current CPLD programming.
 
-This board is backward compatible with the latest version "dual drive"
-of the [GAL based extension board](../extension-retro).
-The following text only describes the features that are specific to
-this board.  Many of these features can be used with the regular
-Gigatron ROM.  However things get better when one uses the patched ROM
-found in the [rom](./rom) directory.
+__Updated for 2027__: This board is backward compatible with the [original 128k expansion](https://forum.gigatron.io/viewtopic.php?f=4&t=64) board design and its [reimplementation](https://github.com/hans61/Gigatron-TTL/tree/main/Expansion128k). It only offers two SPI ports because it repurposes the two two SPI select lines to banking. It does not implement the SPI polarity or the page zero banking of the [GAL based extension board](../extension-retro).
+The following text only describes the features that are specific to this board.  Many of these features can be used with the regular Gigatron ROM. However things get better when one uses the `dev7v.rom` available in the [DEV7 rom repository](https://github.com/lb3361/gigatron-rom)
 
 
 ## 3.1. Extended banking
 
 We want to use all 512K of memory while remaining maximally compatible
-with existing software and allowing fast bank switches. The [normal
-ctrl codes](https://forum.gigatron.io/viewtopic.php?f=4&t=331) that
-`SYS_ExpanderControl` saves in the `ctrlBits_v5` memory location
-(0x1f8) only support four banks. Yet, banking-aware software expects
-to save and restore a banking configuration by copying and
-manipulating `ctrlBits_v5`.
+with existing software and allowing fast bank switches.
 
-The current CPLD program defines a new four bit banking register NBANK
-and a flag NBANKP. They can be set using an [extended
-ctrl code](https://forum.gigatron.io/viewtopic.php?f=4&t=331) with
-device address 0xF. Register NBANK is read from the top four bits of
-the code, flags NBANKP from the following bit:
+
+__Updated for 2027__: 
+The four top bits of the control word are now dedicated to banking. Bits 7 and 6 contain the two low order bits of the bank number. Bits 5 and 4 contain the next two  bits of the bank number, but they are _negated_ for compatibility with previous practices. Therefore the 16 banks are selected by using the following control byte in `SYS_ExpanderControl`.
 ```
-  SYS_ExpanderControl( ((NBANK&7)<<12) | ((NBANKP&1)<<11) | 0xF0 );
+Banks 0 to 3:   0x3c, 0x7c, 0xbc, 0xfc,
+Banks 4 to 7:   0x2c, 0x6c, 0xac, 0xec,
+Banks 8 to 11:  0x1c, 0x5c, 0x9c, 0xdc,
+Banks 12 to 15: 0x0c, 0x4c, 0x8c, 0xcc.
 ```
-The flags define two modes of operation:
 
-* When flag NBANKP is not set, everything works as usual except that
-  selecting bank 0 with the normal banking bits actually maps bank
-  NBANK in the address range [0x8000-0xffff].
+__Deprecated__:
+For backward compatibility, the CPLD still implements the previous bank selection scheme using [extended
+ctrl code](https://forum.gigatron.io/viewtopic.php?f=4&t=331) with device address 0xF. Information can be found in the repository history.
 
-  This mode is convenient to access a high bank in a manner that
-  will not confuse code that is unaware of the existence of the 512k board.
-  Such code can still temporarily map a different bank and then 
-  restore the high bank masquerading as bank 0 using only 
-  the normal control codes. Zero page banking also works as usual, 
-  essentially swapping address ranges [0x80-0xff] and [0x8080-0x80ff].
-
-* When flag NBANKP is set, bank NBANK is mapped in [0x8000-0xffff]
-  regardless of the normal control bits. Meanwhile the low
-  addresses [0x0000-0x7fff] shows bank 0 as usual. If zero page
-  banking is enabled, showing the bank specified by
-  the normal banking bits in [0x80-0xff]. This mode provides a quick 
-  way to temporarily map any bank, do something, and almost immediately 
-  restore the previous state by resetting the extended 
-  banking bits to their previous value.
-
-The function `SYS_ExpanderControl` implemented by the patched ROM
-recognizes these extended banking codes and saves them into the six
-high bits of memory location 0xb (ex `videoModeC`).
-
-Both modes are exercised by the [memory test program](progs/memtest).
-
-*Warning: I am thinking of simplifying this (2025)*
 
 
 ## 3.2. Video snooping
@@ -216,7 +189,4 @@ and an active low pass filters that cuts frequencies above about 4KHz,
 which is needed because the Gigatron only updates the samples at about 8kHz.
 
 
-## 3.5. New native opcodes
 
-This is still a very experimental development. 
-See https://forum.gigatron.io/viewtopic.php?p=2874#p2874.

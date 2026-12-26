@@ -30,11 +30,9 @@ module top(input            CLK,     // 6.25MHz clock
            output reg       PWM      // pulse densite modulation for audio
            );
    
-   reg                      SCLK;    // ctrlBits: SCLK
-   reg                      nZPBANK; // ctrlBits: /ZPBANK
-   reg [1:0]                BANK;    // ctrlBits: BANK
-   reg [3:0]                NBANK;   // extended bank register
-   reg                      NBANKP;  // override normal banking scheme
+   reg [3:0]                BANK;    // ctrlBits: BANK
+   reg [3:0]                FBANK;   // old banking with dev15 ctrl
+   reg                      FBANKP;  // old banking with dev15 ctrl
    reg [3:0]                VBANK;   // video bank
    reg [15:0]               VADDR;   // video snoop address
    reg [`PWMBITS-1:0]       PWMD;    // pwm threshold
@@ -71,32 +69,23 @@ module top(input            CLK,     // 6.25MHz clock
    
    /* ================ Gigatron bank selection */
 
-   (* KEEP = "TRUE" *) wire gahz = GAH[14:8] == 7'h00;
-   wire bankenable  = GAH[15] ^ (!nZPBANK && RAL[7] && gahz);
-   reg [3:0] gbank;
-   always @*
-     if (NBANKP && GAH[15])
-       gbank = NBANK;           // nbank bank overrides ctrlbits bank
-     else if (!bankenable)
-       gbank = 4'b0000;         // no banking
-     else if (BANK == 2'b00)
-       gbank = NBANK;           // nbank applies when bank is 00
-     else
-       gbank = { 2'b00, BANK }; // normal banking
-   
-   
+   wire [3:0] sbank = (FBANKP || BANK == 4'b000) ? FBANK : BANK;
+   wire [3:0] gbank = (GAH[15]) ? sbank : 4'b000;
+
    /* ================ Gigatron data bus */
-   
+
+   (* KEEP = "TRUE" *) wire zpage = GAH[15:8] == 8'h00;
+
    reg [7:0] gbusout;
    wire misox = (MISO[0] & !nSS[0]) | (MISO[1] & !nSS[1]) | (MISO[2] & nSS[0] & nSS[1]);
-   wire portx = SCLK && !GAH[15] && gahz && RAL[7:0] == 8'h00;
+   wire portx = SCK && zpage && RAL[7:0] == 8'h00;
    always @*
      if (! nAE) // transparent latch
-       gbusout = (portx) ? { BANK[1:0], XIN[4:3], 3'b000, misox } : RD[7:0];
+       gbusout = (portx) ? { sbank, 3'b000, misox } : RD[7:0];
    assign GBUS = (nGOE) ? 8'hZZ : gbusout;
-   
-   
-   /* ================ SRAM interface 
+
+
+   /* ================ SRAM interface
     *
     * This is tricky because we must ensure
     * that no conflict arises when we commute the 74lvc244.
@@ -104,7 +93,7 @@ module top(input            CLK,     // 6.25MHz clock
     * both the xc95144 and the 74lvc244 have the same
     * idea of what should be on RAL.
     */
-   
+
    reg [18:0] ra;
    assign RAH = (nAE) ? ra[18:8] : { gbank, GAH[14:8] };
    assign RAL = (nAE) ? ra[7:0] : 8'hZZ;
@@ -143,12 +132,12 @@ module top(input            CLK,     // 6.25MHz clock
 `endif
    assign RD = (nROE) ? GBUS : 8'hZZ;
 
-   
-   
-   /* ================ Scanline detection */ 
-   
+
+
+   /* ================ Scanline detection */
+
    reg        snoop;
-   wire       snoopchg = !nGOE && !(gahz && !GAH[15]);
+   wire       snoopchg = !nGOE && !zpage;
    wire [7:0] nvaddr = VADDR[7:0] + 8'h01;
    always @(negedge CLKx2)
      if (! nAE)
@@ -164,8 +153,8 @@ module top(input            CLK,     // 6.25MHz clock
             // Otherwise increment address to next pixel
             VADDR[7:0] <= nvaddr;
        end
-   
-   
+
+
    /* ================ Output register */
 
 `ifdef DISABLE_VIDEO_SNOOP
@@ -187,12 +176,12 @@ module top(input            CLK,     // 6.25MHz clock
        OUTD[5:0] <= outnxt[5:0];
 `endif
 
-   
-   /* ======== Bit reversed PWM 
+
+   /* ======== Bit reversed PWM
     * Reversed bit PWM moves noise into higher frequencies
     * that are more easily filtered.
     */
-   
+
    reg [`PWMBITS-1:0]  pwmcnt;
    wire [`PWMBITS-1:0] rpwmcnt;
    genvar k;
@@ -206,10 +195,10 @@ module top(input            CLK,     // 6.25MHz clock
         pwmcnt <= pwmcnt + 6'h01;
         PWM <= (rpwmcnt < PWMD);
      end
-   
-   
+
+
    /* ================ Ctrl codes */
-   
+
    wire nCTRL = nAE || nGOE || nGWE;
 
    assign nACTRL =   nCTRL || RAL[3:0] != 4'b0000;
@@ -226,15 +215,15 @@ module top(input            CLK,     // 6.25MHz clock
                    begin
                       case (RAL[7:4])
                         4'hf : 
-                          begin // dev15: set new bank register
-                             NBANK <= GAH[15:12];
-                             NBANKP <= GAH[11];
+                          begin // dev15: set bank register (deprecated)
+                             FBANK  <= GAH[15:12];
+                             FBANKP <= GAH[11];
                           end
-                        4'he : 
+                        4'he :
                           begin // dev14: set video bank
                              VBANK[3:0] <= GAH[11:8];
                           end
-                        4'hd : 
+                        4'hd :
                           begin // dev13: set PWM threshold
                              PWMD <= GAH[15:16-`PWMBITS];
                           end
@@ -243,15 +232,14 @@ module top(input            CLK,     // 6.25MHz clock
                  default:       // normal ctrl codes
                    begin
                       MOSI <= GAH[15];
-                      BANK <= RAL[7:6];
-                      nZPBANK <= RAL[5];
+                      BANK[1:0] <= RAL[7:6];
+                      BANK[3:2] <= ~RAL[5:4];
                       nSS <= RAL[3:2];
-                      SCLK <= RAL[0];
-                      SCK <= RAL[0] ^~ RAL[4];
+                      SCK <= RAL[0];
                       if (RAL[1:0] == 2'b11)
                         begin   // reset
-                           NBANK <= 4'b0;
-                           NBANKP <= 1'b0;
+                           FBANKP <= 1'b0;
+                           FBANK <= 4'b0;
                            VBANK <= 4'b0;
                            PWMD  <= 8'h00;
                         end
@@ -262,13 +250,14 @@ module top(input            CLK,     // 6.25MHz clock
 
 initial
   begin
-     NBANK = 4'b0;
-     NBANKP = 1'b0;
+     BANK = 4'b0;
+     FBANKP <= 1'b0;
+     FBANK <= 4'b0;
      VBANK = 4'b0;
      PWMD  = 8'h00;
   end
 
-   
+
 endmodule
 
 
