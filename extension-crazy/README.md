@@ -6,7 +6,7 @@ Hans61's help was invaluable to get this idea off the ground.
 Yet this is still very experimental. Work in progress.
 
 
-__Important update (2027): The CPLD programming has been changed to make this board more compatible with the normal Gigatron 128k. Please reprogram your cpld with the latest [main.jed](rtl/ise-main/main.jed)__
+__Important update (2027): The CPLD programming has been changed to make this board more compatible with the normal Gigatron 128k. Please reprogram your cpld with the latest [main.jed](rtl/ise-main/main.jed) using [xcs3prog](https://github.com/matrix-io/xc3sprog) and either a [ft232h cable](https://digilent.com/shop/jtag-hs2-programming-cable/) or a [raspberry pi](https://anastas.io/hardware/2020/09/29/xc9500-cpld-raspberry-pi-xc3sprog.html).__
 
 
 
@@ -187,6 +187,5 @@ all 8 bits of the sound sample to this pulse modulation output.
 The v8d board then applies a high pass filter to remove the DC component
 and an active low pass filters that cuts frequencies above about 4KHz,
 which is needed because the Gigatron only updates the samples at about 8kHz.
-
 
 
