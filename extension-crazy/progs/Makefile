@@ -3,7 +3,7 @@ TARGETS=all broom clean
 GIGAROM=${abspath ../../../gigatron-rom}
 GLCC=glcc
 
-SUBDIRS=memtest pwmtest zpbanktest mscp mandelbrot reset512
+SUBDIRS=memtest pwmtest zpbanktest mscp mandelbrot
 # SUBDIRS += music64k (realpath --relative-to does not work on macos)
 
 ${TARGETS}:

@@ -18,7 +18,6 @@ unsigned int __near ctrl;
 char*        __near addr;
 char         __near lastPix;
 
-#define bank  (((__near char*)&ctrl)[1])
 #define addrL (((__near char*)&addr)[0])
 #define addrH (((__near char*)&addr)[1])
 
@@ -27,33 +26,26 @@ char         __near lastPix;
 
 void move_pen(fixed_t dx, fixed_t dy)
 {
-  /* Note that 'bank' is the high byte of variable `ctrl`.
-   * It is initialized to value 0xE8 by routine `worm()`,
-   * is modified below to track in which bank the
-   * current pixel lives, and is used  when `do_pixel()` 
-   * or `do_grayout()` call `SYS_ExpanderControl()`.
-   */
-  
   if (dx > 0) {
-    bank ^= 0x20;
-    if (bank & 0x20)
+    ctrl ^= 0x80;
+    if (ctrl & 0x80)
       addrL += 1;
   } else if (dx < 0) {
-    bank ^= 0x20;
-    if (! (bank & 0x20))
+    ctrl ^= 0x80;
+    if (! (ctrl & 0x80))
       addrL -= 1;
   }
   if (dy > 0) {
     addrH += 1;
     if (! addrH) {
       addrH = 0x80;
-      bank |= 0x10;
+      ctrl |= 0x40;
     }
   } else if (dy < 0) {
     addrH -= 1;
     if (addrH == 0x7f) {
       addrH = 0xFF;
-      bank &= 0xEF;
+      ctrl &= 0xBF;
     }
   }
 }
@@ -64,7 +56,7 @@ void worm(register fixed_t x, register fixed_t y, fixed_t step, action_t act)
   x0 = x;
   y0 = y;
   addr = (char*)0x8800;
-  ctrl = 0xE8F0u;
+  ctrl = 0x8c;
   for (s = 0; s != SCREENH / 2; s++)
     {
       fixed_t dx = step;

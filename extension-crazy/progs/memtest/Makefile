@@ -4,7 +4,7 @@ GLCC=glcc
 all: memtest.gt1
 
 memtest.gt1: memtest.c
-	${GLCC} -map=32k -rom=v5a memtest.c -o memtest.gt1
+	${GLCC} -map=32k -rom=v6 memtest.c -o memtest.gt1
 
 broom: FORCE
 
