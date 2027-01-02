@@ -17,7 +17,7 @@ int  memsize;
 
 void probe_ram()
 {
-	ctrlmask = _membank_bits() ^ 0xff;
+	ctrlmask = _membank_ctrlmask();
 	has_expander = (ctrlBits_v5 != 0) && (ctrlmask != 0xff);
 
 	// double check expander (reset memory detection bug)
@@ -29,7 +29,7 @@ void probe_ram()
 		hSysArgs4 = sysArgs4 ^ 0xaa;
 		SYS_ExpanderControl(0x7c);    // back to default
 	}
-
+	
 	memsize = (memSize) ? memSize/4 : 64;
 	if (has_expander) {
 		int r;
@@ -66,11 +66,15 @@ void test_upper(char seed,  int bank)
 
 void set_bank(char bank)
 {
+	int code = 0x3c ^ ((bank & 0x3) << 6) ^ ((bank & 0xc) << 2);
+#if has_SYS_Bank()
+	SYS_Bank(code);
+#else
 	if (has_expander) {
-		int code = 0x3c ^ ((bank & 0x3) << 6) ^ ((bank & 0xc) << 2);
 		code = ((ctrlBits_v5 ^ code) & ctrlmask) ^ code;
 		SYS_ExpanderControl(code);
 	}
+#endif
 }
 
 
@@ -80,18 +84,18 @@ void test(int seed)
 	cprintf("- Not testing bank 0");
 	if (memsize > 32) {
 		cprintf("\n- Filling bank:    ");
-		for (bank = 1;  (bank << 5) < memsize; bank++) {
+		for (bank = 1;  (bank << 5) < memsize; bank++) { 
 			cprintf("\b\b\b\b%4d", bank);
 			set_bank(bank);
 			fill_upper(seed, bank);
 		}
 		cprintf("\n- Testing bank:    ");
-		for (bank = 1;  (bank << 5) < memsize; bank++) {
+		for (bank = 1;  (bank << 5) < memsize; bank++) { 
 			cprintf("\b\b\b\b%4d", bank);
 			set_bank(bank);
 			test_upper(seed, bank);
 		}
-	}
+	}		
 	cprintf("\n", bank);
 }
 
